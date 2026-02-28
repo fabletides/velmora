@@ -1,0 +1,198 @@
+# Velmora MVP Configuration
+
+project:
+  name: "Velmora Bond Demand Predictor"
+  version: "1.0.0-MVP"
+  description: "Kazakhstan Bond Market Demand Absorption Prediction System"
+
+data:
+  # Market identifiers
+  market: "Kazakhstan"
+  benchmark_ticker: "KASE"  # Kazakhstan Stock Exchange
+  
+  # Global transfer learning sources
+  transfer_markets:
+    - "^TNX"  # US 10Y Treasury
+    - "TLT"   # iShares 20+ Year Treasury
+    - "LQD"   # Investment Grade Corporate Bonds
+    - "HYG"   # High Yield Corporate Bonds
+  
+  # Time windows
+  pre_issuance_days: 60
+  post_issuance_days: 30
+  lookback_years: 5
+  
+  # Price offset grid
+  price_offsets: [-0.10, -0.05, 0.00, 0.05, 0.10]
+  
+  # Data sources
+  sources:
+    yfinance: true
+    fred: true
+    google_trends: true
+    local_exchange: false  # Set true when API available
+
+features:
+  # Liquidity metrics
+  liquidity:
+    - "turnover"
+    - "amihud_illiquidity"
+    - "bid_ask_spread"
+    - "volume_elasticity"
+    - "price_impact"
+  
+  # Behavioral proxies
+  behavior:
+    - "sentiment_delta"
+    - "retail_attention"
+    - "search_volume"
+    - "sentiment_elasticity"
+  
+  # Market regime
+  regime:
+    - "volatility_regime"
+    - "interest_rate_level"
+    - "fx_volatility"
+    - "market_stress_index"
+  
+  # Supply metrics
+  supply:
+    - "issuance_size_pct"
+    - "unlocked_float_pct"
+    - "days_since_last_issuance"
+    - "concentration_ratio"
+
+models:
+  # LightGBM baseline
+  lightgbm:
+    objective: "regression"
+    metric: "mae"
+    num_leaves: 31
+    learning_rate: 0.05
+    n_estimators: 500
+    max_depth: 7
+    min_data_in_leaf: 20
+    feature_fraction: 0.8
+    bagging_fraction: 0.8
+    bagging_freq: 5
+    monotone_constraints:
+      price_offset: -1
+      supply_shock: -1
+    early_stopping_rounds: 50
+  
+  # Deep Conditional Demand Network
+  deep_net:
+    supply_encoder:
+      hidden_dims: [64, 32]
+      activation: "relu"
+      dropout: 0.2
+    
+    liquidity_encoder:
+      hidden_dims: [64, 32]
+      activation: "relu"
+      dropout: 0.2
+    
+    behavior_encoder:
+      hidden_dims: [64, 32]
+      activation: "relu"
+      dropout: 0.2
+    
+    interaction_layer:
+      hidden_dims: [128, 64, 32]
+      activation: "relu"
+      dropout: 0.3
+    
+    optimizer:
+      type: "adam"
+      lr: 0.001
+      weight_decay: 0.0001
+    
+    scheduler:
+      type: "reduce_on_plateau"
+      patience: 10
+      factor: 0.5
+    
+    training:
+      batch_size: 64
+      epochs: 200
+      early_stopping: 20
+  
+  # Transfer Learning
+  transfer:
+    pretrain_epochs: 100
+    finetune_epochs: 50
+    freeze_layers: 2
+    adaptation_lr: 0.0001
+  
+  # Bayesian settings
+  bayesian:
+    n_samples: 5000
+    n_tune: 2000
+    chains: 4
+    target_accept: 0.95
+  
+  # Monte Carlo
+  monte_carlo:
+    n_simulations: 10000
+    confidence_levels: [0.68, 0.95, 0.99]
+
+training:
+  validation_split: 0.2
+  test_split: 0.1
+  cv_folds: 5
+  random_seed: 42
+  
+  # Loss function weights
+  loss_weights:
+    lambda_monotonic: 0.1
+    lambda_calibration: 0.05
+
+evaluation:
+  metrics:
+    - "mae"
+    - "rmse"
+    - "mape"
+    - "rank_ic"
+    - "calibration_error"
+  
+  economic_metrics:
+    - "prob_failure"
+    - "expected_undersubscription"
+    - "sharpe_ratio"
+
+dashboard:
+  title: "Velmora - Bond Demand Risk Intelligence"
+  theme: "plotly_dark"
+  
+  visualizations:
+    - "demand_risk_surface_2d"
+    - "demand_risk_surface_3d"
+    - "critical_threshold"
+    - "iso_probability_curves"
+    - "scenario_comparison"
+    - "shap_attribution"
+    - "kpi_tiles"
+  
+  interactive_inputs:
+    - "price_offset_slider"
+    - "osr_slider"
+    - "scenario_selector"
+  
+  update_mode: "real_time"
+
+risk:
+  failure_threshold: 1.0  # DAR < 1.0 means under-subscription
+  probability_threshold: 0.5
+  
+  scenarios:
+    conservative:
+      price_adjustment: -0.05
+      confidence_level: 0.95
+    
+    base:
+      price_adjustment: 0.00
+      confidence_level: 0.68
+    
+    aggressive:
+      price_adjustment: 0.05
+      confidence_level: 0.50
